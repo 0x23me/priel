@@ -33,6 +33,8 @@ final class Monitor {
     /// Split DNS: Priel's list, and what is in /etc/resolver now.
     private(set) var dns: [Resolver] = []
     private(set) var resolverFiles: [(resolver: Resolver, ours: Bool)] = []
+    /// The subnets juistd keeps out of the tunnel: Priel's list, which juistd-launch hands it.
+    private(set) var leaveOut: [LeaveOut] = []
 
     var open = false {
         didSet { if open && !oldValue { wake() } }
@@ -75,7 +77,7 @@ final class Monitor {
             if on && helper != .current {
                 // Installs or updates the copy root runs, and turns on: the one password.
                 asking = true
-                if let install = Helper.install {
+                if let install = Helper.install(seed: seed) {
                     actionError = await Admin.run(install, why: "Priel wants to install juistd, owned by root, to run the VPN.")
                     // Installed, not cancelled: now the switch, which is this user's to flip.
                     if actionError == nil, await Helper.check() == .current {
@@ -106,9 +108,13 @@ final class Monitor {
 
     /// Updates the copy root runs to this Priel's, after Priel itself was updated.
     func updateHelper() {
-        guard let install = Helper.install else { return }
+        guard let install = Helper.install(seed: seed) else { return }
         asRoot(install, home: false, why: "Priel wants to update juistd to the version in this Priel.")
     }
+
+    /// What an update from a Priel before the list of subnets left out starts the list with, to
+    /// keep what that Priel's juistd did; the install script takes it only then.
+    private var seed: [LeaveOut] { helper == .outdated ? LeaveOut.former(status) : [] }
 
     /// Joins the network the invite code is for, making the logged-in user the operator.
     /// The code goes on root's command line, which other users can see while it runs: juist join
@@ -135,6 +141,17 @@ final class Monitor {
     /// Replaces the split DNS list; priel-dns rewrites /etc/resolver at once while juistd runs.
     func setDNS(_ list: [Resolver]) {
         asRoot([Helper.tool("priel-dns"), "set"] + list.flatMap { [$0.domain, $0.server] }, why: "Priel wants to change which domains it sends to which DNS server.")
+    }
+
+    /// Replaces the list of subnets left out of the tunnel; juistd restarts to take it. The copy
+    /// of juistd-launch that writes it must be this Priel's: an earlier one knows no list.
+    func setLeaveOut(_ list: [LeaveOut]) {
+        guard helper == .current else {
+            actionError = "Update Priel's background part first."
+            return
+        }
+        asRoot([Helper.tool("juistd-launch"), "leave-out"] + list.flatMap { [$0.kind.rawValue, $0.prefix] },
+               why: "Priel wants to change which subnets stay out of the tunnel, and restart juistd to use them.")
     }
 
     /// Domains in /etc/resolver Priel did not write, whose server is in a subnet the network
@@ -215,11 +232,14 @@ final class Monitor {
     }
 
     /// PRIEL_ETC and PRIEL_RESOLVER_DIR point the app at other files, for rendering it with sample
-    /// ones; priel-dns, which root runs, takes no such thing.
+    /// ones; priel-dns and juistd-launch, which root runs, take no such thing. Read with the
+    /// split DNS: the list of subnets left out.
     private func readDNS() {
         let env = ProcessInfo.processInfo.environment
         let list = env["PRIEL_ETC"].map { $0 + "/resolvers" } ?? Resolver.listPath
         dns = (try? String(contentsOfFile: list, encoding: .utf8)).map(Resolver.list) ?? []
+        let subnets = env["PRIEL_ETC"].map { $0 + "/subnets" } ?? LeaveOut.listPath
+        leaveOut = (try? String(contentsOfFile: subnets, encoding: .utf8)).map(LeaveOut.list) ?? []
         resolverFiles = Resolver.files(in: env["PRIEL_RESOLVER_DIR"] ?? Resolver.systemDirectory)
     }
 

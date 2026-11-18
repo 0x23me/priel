@@ -10,6 +10,8 @@ struct JuistWindow: View {
     @State private var code = ""
     @State private var newDomain = ""
     @State private var newServer = ""
+    @State private var newPrefix = ""
+    @State private var newKind = LeaveOut.Kind.inside
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -20,6 +22,10 @@ struct JuistWindow: View {
                 if s.inNetwork {
                     Divider()
                     traffic
+                    if !s.subnets.isEmpty || !monitor.leaveOut.isEmpty {
+                        Divider()
+                        leaveOut
+                    }
                     Divider()
                     dns
                 }
@@ -222,6 +228,54 @@ struct JuistWindow: View {
         .section()
     }
 
+    // MARK: Subnets left out
+
+    /// The prefixes whose subnets juistd keeps out of the tunnel, always or while the Mac is on a
+    /// network inside one; the subnet rows above say which entry left a subnet out.
+    private var leaveOut: some View {
+        let new = LeaveOut(prefix: newPrefix.trimmingCharacters(in: .whitespaces), kind: newKind).normalized
+        let editable = !monitor.asking && monitor.helper == .current
+        let add = { if let new { monitor.setLeaveOut(monitor.leaveOut.filter { $0.prefix != new.prefix } + [new]) } }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Left Out of the Tunnel").font(.headline)
+            ForEach(monitor.leaveOut, id: \.self) { e in
+                HStack(spacing: 6) {
+                    Text(e.prefix).monospacedDigit()
+                    Spacer()
+                    Text(e.kind.label).foregroundStyle(.secondary)
+                    Button { monitor.setLeaveOut(monitor.leaveOut.filter { $0 != e }) } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .disabled(!editable)
+                        .help("Route the subnets in \(e.prefix) through the tunnel again")
+                        .accessibilityLabel("Remove \(e.prefix), \(e.kind.label)")
+                }
+            }
+            HStack {
+                TextField("Prefix", text: $newPrefix)
+                    .onSubmit { if new != nil && editable { add() } }
+                Picker("When", selection: $newKind) {
+                    ForEach(LeaveOut.Kind.allCases, id: \.self) { Text($0.label) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("Always, or only while this Mac is on a network inside the prefix")
+                Button("Add", action: add)
+                    .disabled(new == nil || !editable)
+            }
+            .textFieldStyle(.roundedBorder)
+            Text(monitor.helper != .current
+                 ? "Update Priel's background part to change this list."
+                 : monitor.leaveOut.isEmpty
+                 ? "Keep the subnets inside a prefix, as 10.23.0.0/16, off the tunnel: always, or while this Mac is on a network inside it."
+                 : "The subnets inside these go by this Mac's own routes, not the tunnel. Changing the list restarts juistd.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onChange(of: monitor.leaveOut) { newPrefix = "" }
+        .section()
+    }
+
     // MARK: Split DNS
 
     private var dns: some View {
@@ -375,7 +429,8 @@ struct SubnetRow: View {
                 Spacer()
                 Text(route.inUse ? "in use" : "not in use").foregroundStyle(.secondary)
             }
-            if !route.inUse, let why = off ? "subnets are off on this device" : route.why.nonEmpty {
+            // In use, only what the list leaves out of it: the rest of juistd's words are its own.
+            if !route.inUse || route.why.contains("left out by"), let why = off ? "subnets are off on this device" : route.why.nonEmpty {
                 Text(why)
                     .font(.caption)
                     .foregroundStyle(.secondary)

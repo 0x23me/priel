@@ -1,8 +1,8 @@
 # Priel for the Mac
 
 A Swift package: `JuistKit` (juistd's socket and its CBOR, the status, the tunnel's 64-bit
-interface counters, the switch, the split DNS list) and `Priel` (the SwiftUI `MenuBarExtra`
-app, and `Helper.swift`, which installs what root runs). `juist/` holds the juist version and `build.sh`, which
+interface counters, the switch, the split DNS list, the list of subnets left out) and `Priel`
+(the SwiftUI `MenuBarExtra` app, and `Helper.swift`, which installs what root runs). `juist/` holds the juist version and `build.sh`, which
 builds `juist` and `juistd` for arm64 and x86_64 from that tag of
 [0x23me/juist](https://github.com/0x23me/juist).
 
@@ -36,10 +36,21 @@ cask into `0x23me/homebrew-tap`. The secrets it needs are listed at its top.
 
 ## The juist fork
 
-[0x23me/juist](https://github.com/0x23me/juist) is upstream juist with one commit on the
-`priel` branch, tagged `vX.Y.Z-priel.N`: on macOS, a juist subnet is left out of the tunnel
-while the Mac is on a network inside it, where upstream leaves out only the part the Mac's own
-routes cover. Its test expects that on macOS.
+[0x23me/juist](https://github.com/0x23me/juist) is upstream juist with a small change on the
+`priel` branch, tagged `vX.Y.Z-priel.N`: juistd's `--leave-out PREFIX`, repeatable, keeps the
+peers' subnets inside PREFIX out of the tunnel, and `--leave-out inside:PREFIX` does so only while
+the Mac is on a network inside PREFIX, by its interfaces' addresses and netmasks. An entry adds no
+route and reaches no further than its prefix: a subnet wider than it is routed but for the
+prefix. The status says which entry left a subnet out, as its `why`. Without the option juistd
+routes subnets as upstream does, leaving out only what the Mac's own routes cover
+(`daemon/leaveout.go`, `daemon/leaveout_test.go`).
+
+Up to `v0.29.0-priel.1` the fork instead left a subnet out, on macOS, whenever the Mac was on a
+network inside that subnet. That is now the list holding `inside SUBNET` for each subnet, which
+is what the update from such a Priel writes: `Helper.swift`'s install, finding a
+`juistd-launch` that knows no list and no `/etc/priel/subnets`, has the new one write those
+entries for the subnets juistd's status lists at that moment. A new install starts with an
+empty list.
 
 Until 0.29 the branch also carried the darwin build tag fix and the per-peer handshake and
 bytes, which upstream now has; the bytes are `PeerReach` keys 14 and 15, the handshake 13,
@@ -65,7 +76,11 @@ file of the installing user's that the app creates and removes: the switch. It m
 0666 socket inside) `_juist`'s, runs juistd with `--home /var/db/juist --socket
 /var/run/juist/juistd.sock` and what `/etc/priel/juistd.flags` adds, if root owns
 that file and no one else can write it, calls `priel-dns` as juistd starts and stops, and
-rotates `/var/log/juistd.log` at 10 MB. It checks the switch once a second. Started as root,
+rotates `/var/log/juistd.log` at 10 MB. It checks the switch once a second. The list of subnets
+left out, `/etc/priel/subnets` ("always PREFIX" and "inside PREFIX" lines, read under the same
+rule as the flags), becomes juistd's `--leave-out` options; `juistd-launch leave-out
+[always|inside PREFIX]...`, which the app runs as root, replaces it and sends the daemon a HUP,
+on which the launcher restarts juistd to take it. Started as root,
 juistd keeps a helper as root for `utun100`, its addresses, routes and pf anchors, and runs the
 daemon as `_juist`; without that user the launcher does not start it.
 
@@ -73,7 +88,9 @@ daemon as `_juist`; without that user the launcher does not start it.
 
 1. In a clone of the fork: fetch upstream's new tag, `git rebase --onto vNEW vOLD priel`, fix what
    conflicts, run `go test ./ipc ./daemon` with a short `TMPDIR` (unix socket paths are limited
-   to 104 bytes), tag `vNEW-priel.1` and push the branch and the tag.
+   to 104 bytes), tag `vNEW-priel.1` and push the branch and the tag. Run
+   `go test ./internal/underlay ./cmd/juistd -run 'LeaveOut|Help|BadArguments|ManPage'` too:
+   several of `cmd/juistd`'s other tests assume Linux and fail on a Mac, upstream as here.
 2. Put that tag in `juist/VERSION` and `just install`; Priel then shows Update, which installs
    the new juistd as root and restarts it.
 3. Capture the status again and run the tests, which fail when juistd's status changed in a way

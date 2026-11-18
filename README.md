@@ -71,6 +71,19 @@ server you can't reach. Priel only removes files it wrote. If you already made s
 that point into a juist subnet, Take Over adopts them. The list lives in
 `/etc/priel/resolvers`.
 
+### Subnets left out
+
+The subnets other devices route show as in use or not in use, with why. A list in the window
+keeps the subnets inside a prefix out of the tunnel, so they go by the Mac's own routes:
+"always", or "while inside", which does it only while the Mac is on a network inside the prefix.
+Say your site is 10.23.0.0/16, split into 10.23.0.0/19 behind one router and 10.23.32.0/19
+behind another, which your home router already reaches over its own tunnel. With 10.23.0.0/16
+"while inside", at home both /19s go by your home router and away both go through their
+routers. An entry reaches nothing outside its prefix, and an empty list leaves juist as it is.
+Any network numbered inside a "while inside" prefix counts as being there, a hotel's
+10.23.5.0/24 too, so name prefixes you can tell apart. Changing the list asks for your password
+and restarts juistd; it lives in `/etc/priel/subnets`.
+
 ### Removing it
 
 Installed with Homebrew: `brew uninstall --zap priel`. A plain `brew uninstall` leaves juistd
@@ -92,10 +105,11 @@ sudo dscl . -delete /Users/_juist; sudo dscl . -delete /Groups/_juist
 ```
 
 The bundled juist comes from [0x23me/juist](https://github.com/0x23me/juist), juist plus one
-small commit on the `priel` branch: it leaves a juist subnet out of the tunnel while the Mac
-sits on a network inside that subnet, so at home your LAN stays direct. That is my policy, not a
-safe default: any network numbered inside the subnet gets the same treatment. Everything else
-the app shows, each peer's last handshake and, to the operator, its byte counts, is juist's own.
+small change on the `priel` branch: juistd's `--leave-out` option, which the list above becomes.
+Without entries juist routes subnets exactly as upstream does. Earlier versions left a subnet
+out whenever the Mac sat on a network inside it, with no say; updating from one keeps that, as
+one "while inside" entry per subnet, which you can change or remove. Everything else the app
+shows, each peer's last handshake and, to the operator, its byte counts, is juist's own.
 Building it yourself: [mac/README.md](mac/README.md).
 
 ## OPNsense
