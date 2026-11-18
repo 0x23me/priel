@@ -61,7 +61,8 @@ public struct LeaveOut: Equatable, Hashable, Sendable {
     /// takes it from there rather than working it out again.
     public func leaving(in status: Status) -> [SubnetRoute] {
         let p = normalized?.prefix ?? prefix
-        return status.subnets.filter { $0.why.contains("left out by \(p),") || $0.why.contains("left out by \(p) ") }
+        // "left out by P", then ", on N" for a while-inside entry, or the end, or "; " and the next
+        return status.subnets.filter { ($0.why + ";").contains("left out by \(p),") || ($0.why + ";").contains("left out by \(p);") }
     }
 
     /// What the entry does now, as the window says it under the entry.
