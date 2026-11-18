@@ -20,17 +20,17 @@ import Testing
     }
 }
 
-/// Updating from a Priel before the list keeps what its juistd did: each routed subnet left out
-/// while the Mac is on a network inside it, and nothing wider.
-@Test func theFormerBehaviourIsOneEntryPerSubnet() {
+/// Updating from a Priel before the list keeps what its juistd did where it does anything: a
+/// subnet it leaves out because the Mac is on a network inside it, once, and none it routes.
+@Test func theFormerBehaviourIsOnlyWhatItLeavesOutNow() {
     var s = Status()
-    for (prefix, router) in [("10.23.0.0/19", "os-b"), ("10.23.32.0/19", "os-r"), ("10.23.0.0/19", "os-b2")] {
-        var r = SubnetRoute()
-        r.prefix = prefix
-        r.routerName = router
-        s.subnets.append(r)
+    let inside = "this device is on a network inside it"
+    for (prefix, router, inUse, why) in [("10.23.0.0/19", "os-b", false, inside), ("10.23.32.0/19", "os-r", true, ""),
+                                         ("192.168.23.0/24", "os-r", true, ""), ("10.23.0.0/19", "os-b2", false, inside),
+                                         ("10.23.64.0/19", "os-x", false, "no router is reachable")] {
+        s.subnets.append(route(prefix, router, inUse: inUse, why: why))
     }
-    #expect(LeaveOut.former(s) == [LeaveOut(prefix: "10.23.0.0/19", kind: .inside), LeaveOut(prefix: "10.23.32.0/19", kind: .inside)])
+    #expect(LeaveOut.former(s) == [LeaveOut(prefix: "10.23.0.0/19", kind: .inside)])
     #expect(LeaveOut.former(nil).isEmpty)
     #expect(LeaveOut.former(Status()).isEmpty)
 }
@@ -53,7 +53,7 @@ private func route(_ prefix: String, _ router: String, inUse: Bool, why: String 
         route("10.23.32.0/19", "os-r", inUse: true),
         route("192.168.23.0/24", "os-r", inUse: true),
     ]
-    let seeded = LeaveOut.former(s)
+    let seeded = ["10.23.0.0/19", "10.23.32.0/19", "192.168.23.0/24"].map { LeaveOut(prefix: $0, kind: .inside) }
     #expect(seeded.map { $0.effect(in: s) } == ["now leaves out 10.23.0.0/19", "leaves nothing out now", "leaves nothing out now"])
 
     // With 10.23.0.0/16 while inside, both /19s, and 10.23.0.0/1 is no 10.23.0.0/16.

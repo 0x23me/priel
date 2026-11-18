@@ -35,11 +35,14 @@ public struct LeaveOut: Equatable, Hashable, Sendable {
         }
     }
 
-    /// The list that keeps what Priel's juistd did before there was one: each subnet the
-    /// network routes left out while the Mac is on a network inside that subnet.
+    /// What an update from a Priel before the list starts it with: the subnets that Priel's
+    /// juistd leaves out at that moment, the Mac being on a network inside them. A subnet it
+    /// routes is no entry, since one for a network the Mac is not on would leave nothing out.
+    public static let formerWhy = "on a network inside it"
+
     public static func former(_ status: Status?) -> [LeaveOut] {
         var out: [LeaveOut] = []
-        for r in status?.subnets ?? [] {
+        for r in status?.subnets ?? [] where !r.inUse && r.why.contains(formerWhy) {
             if let e = LeaveOut(prefix: r.prefix, kind: .inside).normalized, !out.contains(e) { out.append(e) }
         }
         return out
