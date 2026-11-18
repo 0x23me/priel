@@ -81,7 +81,10 @@ behind another, which your home router already reaches over its own tunnel. With
 "while inside", at home both /19s go by your home router and away both go through their
 routers. An entry reaches nothing outside its prefix, and an empty list leaves juist as it is.
 Any network numbered inside a "while inside" prefix counts as being there, a hotel's
-10.23.5.0/24 too, so name prefixes you can tell apart. Changing the list asks for your password
+10.23.5.0/24 too, so name prefixes you can tell apart. Under each entry Settings says what juistd
+leaves out by it now. Updating from a Priel before the list starts it with what that one did:
+each routed subnet "while inside" itself, which at home leaves out only the /19 the Mac is on;
+replace those entries with 10.23.0.0/16 for the above. Changing the list asks for your password
 and restarts juistd; it lives in `/etc/priel/subnets`.
 
 ### Removing it

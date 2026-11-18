@@ -34,3 +34,38 @@ import Testing
     #expect(LeaveOut.former(nil).isEmpty)
     #expect(LeaveOut.former(Status()).isEmpty)
 }
+
+private func route(_ prefix: String, _ router: String, inUse: Bool, why: String = "") -> SubnetRoute {
+    var r = SubnetRoute()
+    r.prefix = prefix
+    r.routerName = router
+    r.inUse = inUse
+    r.why = why
+    return r
+}
+
+/// At home on 10.23.1.0/24 with the seeded list: juistd leaves out os-b's /19 alone, and the
+/// entries for os-r's subnets, while inside, leave nothing out, as the subnet rows say "in use".
+@Test func anEntrySaysWhatJuistdLeavesOutByItNow() {
+    var s = Status()
+    s.subnets = [
+        route("10.23.0.0/19", "os-b", inUse: false, why: "left out by 10.23.0.0/19 while inside it, this device being on 10.23.1.0/24"),
+        route("10.23.32.0/19", "os-r", inUse: true),
+        route("192.168.23.0/24", "os-r", inUse: true),
+    ]
+    let seeded = LeaveOut.former(s)
+    #expect(seeded.map { $0.effect(in: s) } == ["now leaves out 10.23.0.0/19", "leaves nothing out now", "leaves nothing out now"])
+
+    // With 10.23.0.0/16 while inside, both /19s, and 10.23.0.0/1 is no 10.23.0.0/16.
+    let site = "left out by 10.23.0.0/16 while inside it, this device being on 10.23.1.0/24"
+    s.subnets[0].why = site
+    s.subnets[1] = route("10.23.32.0/19", "os-r", inUse: false, why: site)
+    #expect(LeaveOut(prefix: "10.23.0.0/16", kind: .inside).effect(in: s) == "now leaves out 10.23.0.0/19, 10.23.32.0/19")
+    #expect(LeaveOut(prefix: "10.23.0.0/1", kind: .inside).leaving(in: s).isEmpty)
+    #expect(LeaveOut(prefix: "10.23.7.0/16", kind: .inside).leaving(in: s).count == 2)
+
+    // Part of a wider subnet, always; and an entry no subnet reaches.
+    s.subnets = [route("10.0.0.0/8", "os-b", inUse: true, why: "but for 10.23.0.0/16, left out by 10.23.0.0/16, always")]
+    #expect(LeaveOut(prefix: "10.23.0.0/16", kind: .always).effect(in: s) == "now leaves out part of 10.0.0.0/8")
+    #expect(LeaveOut(prefix: "172.16.0.0/12", kind: .always).effect(in: s) == "leaves out none of the network's subnets")
+}

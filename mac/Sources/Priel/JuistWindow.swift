@@ -239,7 +239,8 @@ struct JuistWindow: View {
     // MARK: Subnets left out
 
     /// The prefixes whose subnets juistd keeps out of the tunnel, always or while the Mac is on a
-    /// network inside one; the subnet rows above say which entry left a subnet out.
+    /// network inside one. Under each entry, what juistd's status says it leaves out now, as the
+    /// subnet rows in the main view do: one source, so the two never disagree.
     private var leaveOut: some View {
         let new = LeaveOut(prefix: newPrefix.trimmingCharacters(in: .whitespaces), kind: newKind).normalized
         let editable = !monitor.asking && monitor.helper == .current
@@ -247,15 +248,24 @@ struct JuistWindow: View {
         return VStack(alignment: .leading, spacing: 6) {
             Text("Left Out of the Tunnel").font(.headline)
             ForEach(monitor.leaveOut, id: \.self) { e in
-                HStack(spacing: 6) {
-                    Text(e.prefix).monospacedDigit()
-                    Spacer()
-                    Text(e.kind.label).foregroundStyle(.secondary)
-                    Button { monitor.setLeaveOut(monitor.leaveOut.filter { $0 != e }) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
-                        .disabled(!editable)
-                        .help("Route the subnets in \(e.prefix) through the tunnel again")
-                        .accessibilityLabel("Remove \(e.prefix), \(e.kind.label)")
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(e.prefix).monospacedDigit()
+                        Spacer()
+                        Text(e.kind.label).foregroundStyle(.secondary)
+                        Button { monitor.setLeaveOut(monitor.leaveOut.filter { $0 != e }) } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.borderless)
+                            .disabled(!editable)
+                            .help("Route the subnets in \(e.prefix) through the tunnel again")
+                            .accessibilityLabel("Remove \(e.prefix), \(e.kind.label)")
+                    }
+                    // What juistd says the entry does, as the subnet rows do; an earlier juistd
+                    // may not follow the list, and with subnets off it leaves out everything.
+                    if let s = monitor.status, monitor.helper == .current, !s.subnetsOff {
+                        Text(e.effect(in: s))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             HStack {
@@ -272,10 +282,10 @@ struct JuistWindow: View {
             }
             .textFieldStyle(.roundedBorder)
             Text(monitor.helper != .current
-                 ? "Update Priel's background part to change this list."
+                 ? "What runs in the background is an earlier version, which may not follow this list. Update it from the main view to change the list."
                  : monitor.leaveOut.isEmpty
                  ? "Keep the subnets inside a prefix, as 10.23.0.0/16, off the tunnel: always, or while this Mac is on a network inside it."
-                 : "The subnets inside these go by this Mac's own routes, not the tunnel. Changing the list restarts juistd.")
+                 : "Subnets inside a prefix go by this Mac's own routes, not the tunnel: always, or, while inside, only while this Mac is on a network inside the prefix. Changing the list restarts juistd.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

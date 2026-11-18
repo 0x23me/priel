@@ -56,6 +56,21 @@ public struct LeaveOut: Equatable, Hashable, Sendable {
     /// What the entry leaves out, as the window says it.
     public var label: String { "\(prefix), \(kind.label)" }
 
+    /// The routes juistd's status says this entry leaves out now, whole or in part: those whose
+    /// why names it. juistd alone knows whether a "while inside" entry is in force, so the window
+    /// takes it from there rather than working it out again.
+    public func leaving(in status: Status) -> [SubnetRoute] {
+        let p = normalized?.prefix ?? prefix
+        return status.subnets.filter { $0.why.contains("left out by \(p),") || $0.why.contains("left out by \(p) ") }
+    }
+
+    /// What the entry does now, as the window says it under the entry.
+    public func effect(in status: Status) -> String {
+        let routes = leaving(in: status)
+        if routes.isEmpty { return kind == .inside ? "leaves nothing out now" : "leaves out none of the network's subnets" }
+        return "now leaves out " + routes.map { $0.inUse ? "part of \($0.prefix)" : $0.prefix }.joined(separator: ", ")
+    }
+
     /// A prefix in CIDR form with the bits past its length cleared, nil for anything else.
     static func canonical(_ text: String) -> String? {
         let parts = text.split(separator: "/", omittingEmptySubsequences: false)
