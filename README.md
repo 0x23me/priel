@@ -64,16 +64,16 @@ Other networks you started with juist's `setup.sh instance start` keep running a
 
 ### Split DNS
 
-If your network has internal domains, the DNS section sends their lookups to a server on the
-other side: `b.home.example` to 10.23.1.1, say. It uses `/etc/resolver`, one file per domain,
-written when juistd starts and removed when it stops, so with the VPN off nothing hangs on a
-server you can't reach. Priel only removes files it wrote. If you already made some by hand
-that point into a juist subnet, Take Over adopts them. The list lives in
+If your network has internal domains, the DNS section in Settings sends their lookups to a
+server on the other side: `b.home.example` to 10.23.1.1, say. It uses `/etc/resolver`, one file
+per domain, written when juistd starts and removed when it stops, so with the VPN off nothing
+hangs on a server you can't reach. Priel only removes files it wrote. If you already made some
+by hand that point into a juist subnet, Take Over adopts them. The list lives in
 `/etc/priel/resolvers`.
 
 ### Subnets left out
 
-The subnets other devices route show as in use or not in use, with why. A list in the window
+The subnets other devices route show as in use or not in use, with why. A list in Settings
 keeps the subnets inside a prefix out of the tunnel, so they go by the Mac's own routes:
 "always", or "while inside", which does it only while the Mac is on a network inside the prefix.
 Say your site is 10.23.0.0/16, split into 10.23.0.0/19 behind one router and 10.23.32.0/19

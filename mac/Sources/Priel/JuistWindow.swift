@@ -3,9 +3,12 @@ import JuistKit
 import SwiftUI
 
 /// The window under the menu bar icon: the switch, this device, the network
-/// with its devices and subnets, the tunnel's traffic, and one warning line.
+/// with its devices and subnets, the tunnel's traffic, and one warning line;
+/// or, in its place, the settings: the subnets left out, split DNS, and starting at login.
 struct JuistWindow: View {
     var monitor: Monitor
+    /// The settings are showing; each opening starts on the main view.
+    @State private var settings = false
     @State private var copied: String?
     @State private var code = ""
     @State private var newDomain = ""
@@ -14,6 +17,15 @@ struct JuistWindow: View {
     @State private var newKind = LeaveOut.Kind.inside
 
     var body: some View {
+        Group {
+            if settings { settingsView } else { main }
+        }
+        .frame(width: 340)
+        .background(GeometryReader { FitWindow(height: $0.size.height) })
+        .onDisappear { settings = false }
+    }
+
+    private var main: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if let s = monitor.status {
@@ -22,21 +34,11 @@ struct JuistWindow: View {
                 if s.inNetwork {
                     Divider()
                     traffic
-                    if !s.subnets.isEmpty || !monitor.leaveOut.isEmpty {
-                        Divider()
-                        leaveOut
-                    }
-                    Divider()
-                    dns
                 }
             }
             if let warning {
                 Divider()
-                Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .symbolRenderingMode(.multicolor)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .section()
+                notice(warning)
             }
             if monitor.helper == .outdated {
                 Divider()
@@ -66,8 +68,14 @@ struct JuistWindow: View {
             Divider()
             footer
         }
-        .frame(width: 340)
-        .background(GeometryReader { FitWindow(height: $0.size.height) })
+    }
+
+    private func notice(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .symbolRenderingMode(.multicolor)
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+            .section()
     }
 
     private var warning: String? {
@@ -334,18 +342,47 @@ struct JuistWindow: View {
         .section()
     }
 
+    // MARK: Settings
+
+    private var settingsView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { settings = false } label: {
+                Label("Settings", systemImage: "chevron.left").font(.headline)
+            }
+            .buttonStyle(.plain)
+            .help("Back")
+            .accessibilityLabel("Back from Settings")
+            .section()
+            if let s = monitor.status, s.inNetwork {
+                if !s.subnets.isEmpty || !monitor.leaveOut.isEmpty {
+                    Divider()
+                    leaveOut
+                }
+                Divider()
+                dns
+            }
+            if let e = monitor.actionError {
+                Divider()
+                notice(e)
+            }
+            Divider()
+            Toggle("Start at Login", isOn: Binding(get: { monitor.startsAtLogin }, set: { monitor.setStartsAtLogin($0) }))
+                .toggleStyle(.checkbox)
+                .section()
+        }
+    }
+
     // MARK: Footer
 
     private var footer: some View {
         HStack {
+            Button { settings = true } label: { Label("Settings", systemImage: "gearshape") }
             Button("Open Log") {
                 let log = URL(fileURLWithPath: "/var/log/juistd.log")
                 if let console = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Console") {
                     NSWorkspace.shared.open([log], withApplicationAt: console, configuration: NSWorkspace.OpenConfiguration())
                 }
             }
-            Toggle("Start at Login", isOn: Binding(get: { monitor.startsAtLogin }, set: { monitor.setStartsAtLogin($0) }))
-                .toggleStyle(.checkbox)
             Spacer()
             Button("Quit") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
