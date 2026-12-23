@@ -50,7 +50,7 @@ private let t0 = Date(timeIntervalSince1970: 1_700_000_000)
     #expect(InterfaceCounters.read("nonexistent0") == nil)
 }
 
-/// The tunnel's counters agree with netstat's, when JUIST_LIVE_TESTS=1.
+/// The tunnel's counters agree with netstat's, whose received bytes are doubled, when JUIST_LIVE_TESTS=1.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["JUIST_LIVE_TESTS"] == "1"))
 func agreesWithNetstat() throws {
     let device = try JuistClient().status().device
@@ -67,6 +67,16 @@ func agreesWithNetstat() throws {
     let cols = line.split(separator: " ")
     let ibytes = try #require(UInt64(cols[cols.count - 5])), obytes = try #require(UInt64(cols[cols.count - 2]))
     // A keepalive may pass between the two reads.
-    #expect(ours.rxBytes <= ibytes && ibytes - ours.rxBytes < 10_000)
+    #expect(ours.rxBytes <= ibytes / 2 && ibytes / 2 - ours.rxBytes < 10_000)
     #expect(ours.txBytes <= obytes && obytes - ours.txBytes < 10_000)
+}
+
+/// The received total is near what juist counts per peer, which has WireGuard's overhead on top,
+/// when JUIST_LIVE_TESTS=1. About half of it means macOS no longer counts a utun's input twice.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["JUIST_LIVE_TESTS"] == "1"))
+func receivedAgreesWithThePeers() throws {
+    let status = try JuistClient().status()
+    let ours = try #require(InterfaceCounters.read(status.device))
+    let ratio = Double(ours.rxBytes) / Double(status.reach.reduce(0) { $0 + $1.rxBytes })
+    #expect(ratio > 0.7 && ratio < 1.1)
 }

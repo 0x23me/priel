@@ -17,6 +17,8 @@ public struct InterfaceCounters: Equatable, Sendable {
     /// The counters of the interface named name, nil where there is none.
     /// Read with `NET_RT_IFLIST2`, whose `if_data64` does not wrap at 4 GiB
     /// as `getifaddrs`'s 32-bit counters do. Needs no privileges.
+    /// macOS counts what a utun receives twice, in utun_pkt_input and again in
+    /// utun_proto_input, so that is halved; what it sends is counted once.
     public static func read(_ name: String) -> InterfaceCounters? {
         let index = Int(if_nametoindex(name))
         guard index != 0 else { return nil }
@@ -33,7 +35,9 @@ public struct InterfaceCounters: Equatable, Sendable {
                 if Int32(header.ifm_type) == RTM_IFINFO2, offset + MemoryLayout<if_msghdr2>.size <= length {
                     let m = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
                     if Int(m.ifm_index) == index {
-                        return InterfaceCounters(index: index, rxBytes: m.ifm_data.ifi_ibytes, txBytes: m.ifm_data.ifi_obytes)
+                        let received = m.ifm_data.ifi_ibytes
+                        return InterfaceCounters(index: index, rxBytes: name.hasPrefix("utun") ? received / 2 : received,
+                                                 txBytes: m.ifm_data.ifi_obytes)
                     }
                 }
                 offset += Int(header.ifm_msglen)
