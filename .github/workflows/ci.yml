@@ -17,8 +17,9 @@ concurrency:
 
 jobs:
   mac:
-    # The same image as the release.
-    runs-on: macos-26
+    # Our own Mac mini, which also builds the releases. Never for a pull request: anyone can open
+    # one here, and it runs its own code.
+    runs-on: ${{ github.event_name == 'push' && fromJSON('["self-hosted", "macOS", "priel"]') || 'macos-26' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,7 +32,7 @@ jobs:
           cache: false
       - name: Unit tests
         working-directory: mac
-        run: swift test && sh Tests/priel-dns-test.sh && sh Tests/juistd-launch-test.sh
+        run: ./Scripts/sparkle.sh && swift test && sh Tests/priel-dns-test.sh && sh Tests/juistd-launch-test.sh
       - name: juist builds from the fork
         run: sh mac/juist/build.sh
 

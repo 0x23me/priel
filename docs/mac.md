@@ -53,6 +53,12 @@ lives in `/etc/priel/subnets`.
 Up to 0.2.1 Priel left out every subnet the Mac was on a network inside of. Updating from such a
 version starts the list with the subnet the Mac is on at that moment, "while inside".
 
+## Updates
+
+The second time you open Priel it asks whether to check for updates. Both choices, checking and
+installing automatically, are in Settings, with Check Now. The VPN stays on while Priel is
+replaced. If juistd changed too, Priel shows Update, which asks for your password.
+
 ## Removing it
 
 Installed with Homebrew: `brew uninstall --zap priel`. A plain `brew uninstall` leaves juistd

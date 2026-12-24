@@ -7,6 +7,7 @@ import SwiftUI
 /// or, in its place, the settings: the subnets left out, split DNS, and starting at login.
 struct JuistWindow: View {
     var monitor: Monitor
+    var updater: Updater
     /// The settings are showing; each opening starts on the main view.
     @State private var settings = false
     @State private var copied: String?
@@ -39,6 +40,18 @@ struct JuistWindow: View {
             if let warning {
                 Divider()
                 notice(warning)
+            }
+            if let version = updater.found {
+                Divider()
+                HStack {
+                    Text("Priel \(version) is available.")
+                    Spacer()
+                    Button("Show") { updater.check() }
+                        .disabled(!updater.canCheck)
+                        .help("Shows what is new, and installs it if you say so")
+                }
+                .font(.callout)
+                .section()
             }
             if monitor.helper == .outdated {
                 Divider()
@@ -379,7 +392,41 @@ struct JuistWindow: View {
             Toggle("Start at Login", isOn: Binding(get: { monitor.startsAtLogin }, set: { monitor.setStartsAtLogin($0) }))
                 .toggleStyle(.checkbox)
                 .section()
+            if updater.enabled {
+                Divider()
+                updates
+            }
         }
+    }
+
+    // MARK: Updates
+
+    private var updates: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Updates").font(.headline)
+            Toggle("Check Automatically", isOn: Binding(get: { updater.checksAutomatically }, set: { updater.setChecksAutomatically($0) }))
+                .toggleStyle(.checkbox)
+            Toggle("Install Automatically", isOn: Binding(
+                get: { updater.checksAutomatically && updater.installsAutomatically }, set: { updater.setInstallsAutomatically($0) }))
+                .toggleStyle(.checkbox)
+                .disabled(!updater.checksAutomatically)
+            HStack {
+                Text("Last check: " + (updater.lastCheck.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "never"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Check Now") { updater.check() }
+                    .controlSize(.small)
+                    .disabled(!updater.canCheck)
+            }
+            if let error = updater.lastError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .section()
     }
 
     // MARK: Footer

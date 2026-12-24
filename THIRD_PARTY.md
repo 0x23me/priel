@@ -6,5 +6,10 @@ a fork of juist with a small change on the `priel` branch. `opnsense/tools/mkpkg
 juist's license and its third-party licenses are in its repository at the version in
 `mac/juist/VERSION`.
 
+**Sparkle** (sparkle-project.org), MIT, Copyright (c) 2006-2013 Andy Matuschak, 2006-2017
+Sparkle Project contributors and others named in its license. Priel.app carries
+`Sparkle.framework` from Sparkle's own release, the version in `mac/sparkle.version`, without its
+XPC services, and its license as `Contents/Resources/Sparkle-LICENSE`.
+
 juist's own dependencies (WireGuard and Tailscale's `magicsock`, among others) are listed in
 its `THIRD_PARTY_LICENSES`.

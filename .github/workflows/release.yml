@@ -3,16 +3,22 @@
 # 0x23me/homebrew-tap. The tag has to match mac/VERSION. The message of an annotated tag becomes
 # the release notes.
 #
-# Three jobs. `mac` runs other people's code (juist from 0x23me/juist, Go's toolchain) and holds
-# the signing secrets; it can only read this repository. `opnsense` builds the plugin packages and
-# holds nothing. `publish` runs none of that code and is the only one that can write here. The
-# actions are pinned to commits, not to tags that can move.
+# Four jobs. `mac` builds other people's code (juist from 0x23me/juist, with Go's toolchain) and
+# holds the signing secrets; it can only read this repository. `appcast` holds the key that signs
+# updates and nothing else, and signs a feed only for the zip `mac` made, signed and notarized.
+# `opnsense` builds the plugin packages and holds nothing. `publish` runs none of that code and is
+# the only one that can write here. The actions are pinned to commits, not to tags that can move.
+#
+# `mac` and `appcast` run on our own Mac mini, the runner labelled `priel`. No workflow here may
+# give that runner to a pull request, which anyone can open.
 #
 # Secrets:
 #   DEVELOPER_ID_CERTIFICATE           the Developer ID Application certificate with its key, .p12, base64
 #   DEVELOPER_ID_CERTIFICATE_PASSWORD  the password of that .p12
 #   NOTARY_KEY                         an App Store Connect API key, the content of its AuthKey_….p8
 #   NOTARY_KEY_ID, NOTARY_ISSUER       that key's ID and its issuer ID
+#   SPARKLE_PRIVATE_KEY                the private key for updates, in the environment `updates`
+#                                      (mac/README.md)
 #   TAP_TOKEN                          a token that can push to 0x23me/homebrew-tap; without it the
 #                                      cask is only kept as an artifact of the run
 name: release
@@ -29,7 +35,7 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: [self-hosted, macOS, priel]
     timeout-minutes: 60
     permissions:
       contents: read
@@ -71,7 +77,7 @@ jobs:
 
       - name: Unit tests
         working-directory: mac
-        run: swift test && sh Tests/priel-dns-test.sh && sh Tests/juistd-launch-test.sh
+        run: ./Scripts/sparkle.sh && swift test && sh Tests/priel-dns-test.sh && sh Tests/juistd-launch-test.sh
 
       - name: Import the signing certificate
         env:
@@ -99,9 +105,9 @@ jobs:
           PRIEL_NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
         run: |
           export PRIEL_NOTARY_KEY="$RUNNER_TEMP/notary.p8"
+          trap 'rm -f "$PRIEL_NOTARY_KEY"' EXIT
           printf '%s\n' "$NOTARY_KEY" > "$PRIEL_NOTARY_KEY"
           ./Scripts/release.sh "$VERSION"
-          rm "$PRIEL_NOTARY_KEY"
 
       - name: Remove the signing keychain
         if: always()
@@ -111,6 +117,46 @@ jobs:
         with:
           name: mac
           path: mac/dist/
+          if-no-files-found: error
+
+  appcast:
+    needs: mac
+    runs-on: [self-hosted, macOS, priel]
+    timeout-minutes: 15
+    environment: updates
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.mac.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac
+          path: mac/dist
+
+      # The key is taken out of the environment first, so nothing this step starts inherits it.
+      - name: Sign the update feed
+        working-directory: mac
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          key="$SPARKLE_PRIVATE_KEY"
+          unset SPARKLE_PRIVATE_KEY
+          [ -n "$key" ] || { echo "::error::no SPARKLE_PRIVATE_KEY in the environment updates"; exit 1; }
+          git fetch --depth=1 origin "+refs/tags/v$VERSION:refs/tags/v$VERSION"
+          export PRIEL_RELEASE_NOTES="$RUNNER_TEMP/notes.md"
+          : > "$PRIEL_RELEASE_NOTES"
+          if [ "$(git cat-file -t "v$VERSION")" = tag ]; then
+            git tag -l --format='%(contents)' "v$VERSION" > "$PRIEL_RELEASE_NOTES"
+          fi
+          printf '%s\n' "$key" | ./Scripts/feed.sh "$VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appcast
+          path: mac/dist/appcast.xml
           if-no-files-found: error
 
   opnsense:
@@ -134,7 +180,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [mac, opnsense]
+    needs: [mac, appcast, opnsense]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -165,7 +211,7 @@ jobs:
             sed 's/^/- /' dist/built-with.txt
           } > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --verify-tag --title "Priel $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
-            "dist/Priel-$VERSION.zip" "dist/Priel-$VERSION.zip.sha256" dist/*.pkg
+            "dist/Priel-$VERSION.zip" "dist/Priel-$VERSION.zip.sha256" dist/appcast.xml dist/*.pkg
 
       - name: Update the Homebrew tap
         env:

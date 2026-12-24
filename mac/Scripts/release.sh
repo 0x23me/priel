@@ -14,7 +14,7 @@ if [ -n "${PRIEL_NOTARY_KEY:-}" ]; then
 else
     notary=(--keychain-profile "${PRIEL_NOTARY_PROFILE:-priel}")
 fi
-PRIEL_VERSION="$version" ./Scripts/bundle.sh
+PRIEL_UPDATES=1 PRIEL_VERSION="$version" ./Scripts/bundle.sh
 app=.build/Priel.app
 team="$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=\([A-Z0-9]*\)$/\1/p')"
 [ -n "$team" ] || { echo "the app is not signed by a developer; a release has to be" >&2; exit 1; }
@@ -42,6 +42,8 @@ cask "priel" do
   desc "Menu bar switch and status for the juist mesh VPN"
   homepage "https://0x23me.github.io/priel/"
 
+  # The app updates itself, so "brew upgrade" leaves it alone unless asked with --greedy.
+  auto_updates true
   depends_on macos: :sonoma
 
   app "Priel.app"

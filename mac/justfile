@@ -7,10 +7,12 @@ default:
 
 # Build all products (debug)
 build:
+    ./Scripts/sparkle.sh
     swift build
 
 # Run unit tests, and the two root scripts against scratch directories
 test:
+    ./Scripts/sparkle.sh
     swift test
     sh Tests/priel-dns-test.sh
     sh Tests/juistd-launch-test.sh

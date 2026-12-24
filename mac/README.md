@@ -34,9 +34,30 @@ git push origin main v0.3.0
 ```
 
 `.github/workflows/release.yml` checks the tag against `VERSION`, runs the tests, builds juist
-from the fork, signs, notarizes and staples the app on a macOS runner, builds the OPNsense
+from the fork, signs, notarizes and staples the app on the Mac mini, signs the update feed, builds the OPNsense
 plugin packages, publishes the release with both and what they were built with, and puts the
 cask into `0x23me/homebrew-tap`. The secrets it needs are listed at its top.
+
+## Updates
+
+A release updates itself with [Sparkle](https://sparkle-project.org), from the `appcast.xml` on
+the latest GitHub release. Development builds have no feed and contact nobody. The app takes only
+a feed and a zip signed with the update key. `sparkle.version` and `sparkle.sha256` pin the
+framework, which `Scripts/sparkle.sh` downloads and checks.
+
+After an update Priel shows Update for juistd if it changed, which asks for the password; until
+then the earlier juistd keeps running.
+
+### The update key
+
+```sh
+swift Scripts/appcast.swift key --output ~/priel-update-key
+```
+
+The public key it prints goes into `sparkle_public_key` in `Scripts/bundle.sh`. The file holds the
+private key: store it as the secret `SPARKLE_PRIVATE_KEY` of the GitHub environment `updates`,
+which only lets in tags `v*`, keep a copy offline, and delete the file. Without the key no update
+can be signed for the copies already installed; they need the next version by hand.
 
 ## The juist fork
 

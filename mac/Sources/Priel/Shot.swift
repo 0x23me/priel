@@ -103,7 +103,7 @@ enum Shot {
     @MainActor static func take(_ monitor: Monitor) {
         guard let request else { return }
         NSApp.appearance = NSAppearance(named: request.dark ? .darkAqua : .aqua)
-        let host = NSHostingView(rootView: JuistWindow(monitor: monitor))
+        let host = NSHostingView(rootView: JuistWindow(monitor: monitor, updater: Updater(monitor: monitor)))
         let size = host.fittingSize
         let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
         effect.material = .popover
