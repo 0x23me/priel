@@ -86,7 +86,7 @@ Early. It runs on one Mac and one OPNsense box, mine. Expect rough edges and tel
 
 - [juist](https://github.com/nning/juist) by henning mueller. Bugs in Priel go [here](../../issues).
 - The bundled juist and juistd are built from [0x23me/juist](https://github.com/0x23me/juist),
-  juist plus one commit on the `priel` branch.
+  juist plus a small change on the `priel` branch.
 
 ## License
 

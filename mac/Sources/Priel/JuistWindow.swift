@@ -3,15 +3,29 @@ import JuistKit
 import SwiftUI
 
 /// The window under the menu bar icon: the switch, this device, the network
-/// with its devices and subnets, the tunnel's traffic, and one warning line.
+/// with its devices and subnets, the tunnel's traffic, and one warning line;
+/// or, in its place, the settings: the subnets left out, split DNS, and starting at login.
 struct JuistWindow: View {
     var monitor: Monitor
+    /// The settings are showing; each opening starts on the main view.
+    @State private var settings = false
     @State private var copied: String?
     @State private var code = ""
     @State private var newDomain = ""
     @State private var newServer = ""
+    @State private var newPrefix = ""
+    @State private var newKind = LeaveOut.Kind.inside
 
     var body: some View {
+        Group {
+            if settings { settingsView } else { main }
+        }
+        .frame(width: 340)
+        .background(GeometryReader { FitWindow(height: $0.size.height) })
+        .onDisappear { settings = false }
+    }
+
+    private var main: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if let s = monitor.status {
@@ -20,17 +34,11 @@ struct JuistWindow: View {
                 if s.inNetwork {
                     Divider()
                     traffic
-                    Divider()
-                    dns
                 }
             }
             if let warning {
                 Divider()
-                Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .symbolRenderingMode(.multicolor)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .section()
+                notice(warning)
             }
             if monitor.helper == .outdated {
                 Divider()
@@ -60,8 +68,14 @@ struct JuistWindow: View {
             Divider()
             footer
         }
-        .frame(width: 340)
-        .background(GeometryReader { FitWindow(height: $0.size.height) })
+    }
+
+    private func notice(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .symbolRenderingMode(.multicolor)
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+            .section()
     }
 
     private var warning: String? {
@@ -222,6 +236,64 @@ struct JuistWindow: View {
         .section()
     }
 
+    // MARK: Subnets left out
+
+    /// The prefixes whose subnets juistd keeps out of the tunnel, always or while the Mac is on a
+    /// network inside one. Under each entry, what juistd's status says it leaves out now, as the
+    /// subnet rows in the main view do: one source, so the two never disagree.
+    private var leaveOut: some View {
+        let new = LeaveOut(prefix: newPrefix.trimmingCharacters(in: .whitespaces), kind: newKind).normalized
+        let editable = !monitor.asking && monitor.helper == .current
+        let add = { if let new { monitor.setLeaveOut(monitor.leaveOut.filter { $0.prefix != new.prefix } + [new]) } }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Left Out of the Tunnel").font(.headline)
+            ForEach(monitor.leaveOut, id: \.self) { e in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(e.prefix).monospacedDigit()
+                        Spacer()
+                        Text(e.kind.label).foregroundStyle(.secondary)
+                        Button { monitor.setLeaveOut(monitor.leaveOut.filter { $0 != e }) } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.borderless)
+                            .disabled(!editable)
+                            .help("Route the subnets in \(e.prefix) through the tunnel again")
+                            .accessibilityLabel("Remove \(e.prefix), \(e.kind.label)")
+                    }
+                    // What juistd says the entry does, as the subnet rows do; an earlier juistd
+                    // may not follow the list, and with subnets off it leaves out everything.
+                    if let s = monitor.status, monitor.helper == .current, !s.subnetsOff {
+                        Text(e.effect(in: s))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            HStack {
+                TextField("Prefix", text: $newPrefix)
+                    .onSubmit { if new != nil && editable { add() } }
+                Picker("When", selection: $newKind) {
+                    ForEach(LeaveOut.Kind.allCases, id: \.self) { Text($0.label) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("Always, or only while this Mac is on a network inside the prefix")
+                Button("Add", action: add)
+                    .disabled(new == nil || !editable)
+            }
+            .textFieldStyle(.roundedBorder)
+            Text(monitor.helper != .current
+                 ? "What runs in the background is an earlier version, which may not follow this list. Update it from the main view to change the list."
+                 : monitor.leaveOut.isEmpty
+                 ? "Keep the subnets inside a prefix, as 10.23.0.0/16, off the tunnel: always, or while this Mac is on a network inside it."
+                 : "Subnets inside a prefix go by this Mac's own routes, not the tunnel: always, or, while inside, only while this Mac is on a network inside the prefix. Changing the list restarts juistd.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onChange(of: monitor.leaveOut) { newPrefix = "" }
+        .section()
+    }
+
     // MARK: Split DNS
 
     private var dns: some View {
@@ -280,18 +352,47 @@ struct JuistWindow: View {
         .section()
     }
 
+    // MARK: Settings
+
+    private var settingsView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { settings = false } label: {
+                Label("Settings", systemImage: "chevron.left").font(.headline)
+            }
+            .buttonStyle(.plain)
+            .help("Back")
+            .accessibilityLabel("Back from Settings")
+            .section()
+            if let s = monitor.status, s.inNetwork {
+                if !s.subnets.isEmpty || !monitor.leaveOut.isEmpty {
+                    Divider()
+                    leaveOut
+                }
+                Divider()
+                dns
+            }
+            if let e = monitor.actionError {
+                Divider()
+                notice(e)
+            }
+            Divider()
+            Toggle("Start at Login", isOn: Binding(get: { monitor.startsAtLogin }, set: { monitor.setStartsAtLogin($0) }))
+                .toggleStyle(.checkbox)
+                .section()
+        }
+    }
+
     // MARK: Footer
 
     private var footer: some View {
         HStack {
+            Button { settings = true } label: { Label("Settings", systemImage: "gearshape") }
             Button("Open Log") {
                 let log = URL(fileURLWithPath: "/var/log/juistd.log")
                 if let console = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Console") {
                     NSWorkspace.shared.open([log], withApplicationAt: console, configuration: NSWorkspace.OpenConfiguration())
                 }
             }
-            Toggle("Start at Login", isOn: Binding(get: { monitor.startsAtLogin }, set: { monitor.setStartsAtLogin($0) }))
-                .toggleStyle(.checkbox)
             Spacer()
             Button("Quit") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
@@ -375,7 +476,8 @@ struct SubnetRow: View {
                 Spacer()
                 Text(route.inUse ? "in use" : "not in use").foregroundStyle(.secondary)
             }
-            if !route.inUse, let why = off ? "subnets are off on this device" : route.why.nonEmpty {
+            // In use, only what the list leaves out of it: the rest of juistd's words are its own.
+            if !route.inUse || route.why.contains("left out by"), let why = off ? "subnets are off on this device" : route.why.nonEmpty {
                 Text(why)
                     .font(.caption)
                     .foregroundStyle(.secondary)

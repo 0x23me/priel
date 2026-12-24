@@ -28,12 +28,30 @@ Other networks you started with juist's `setup.sh instance start` keep running a
 
 ## Split DNS
 
-If your network has internal domains, the DNS section sends their lookups to a server on the
-other side: `b.home.example` to 10.23.1.1, say. It uses `/etc/resolver`, one file per domain,
+If your network has internal domains, the DNS section in Settings sends their lookups to a server
+on the other side: `b.home.example` to 10.23.1.1, say. It uses `/etc/resolver`, one file per domain,
 written when juistd starts and removed when it stops, so with the VPN off nothing hangs on a
 server you can't reach. Priel only removes files it wrote. If you already made some by hand
 that point into a juist subnet, Take Over adopts them. The list lives in
 `/etc/priel/resolvers`.
+
+## Subnets left out
+
+The subnets other devices route show as in use or not in use, with why. A list in Settings
+keeps the subnets inside a prefix out of the tunnel, so they go by the Mac's own routes:
+"always", or "while inside", which does it only while the Mac is on a network inside the prefix.
+Say your site is 10.23.0.0/16, split into 10.23.0.0/19 behind one router and 10.23.32.0/19
+behind another, which your home router already reaches over its own tunnel. With 10.23.0.0/16
+"while inside", at home both /19s go by your home router and away both go through their routers.
+An entry reaches nothing outside its prefix. An empty list leaves juist as it is.
+
+Any network numbered inside a "while inside" prefix counts as being there, a hotel's
+10.23.5.0/24 too, so name prefixes you can tell apart. Under each entry Settings says what
+juistd leaves out by it now. Changing the list asks for your password and restarts juistd. It
+lives in `/etc/priel/subnets`.
+
+Up to 0.2.1 Priel left out every subnet the Mac was on a network inside of. Updating from such a
+version starts the list with the subnet the Mac is on at that moment, "while inside".
 
 ## Removing it
 
@@ -58,8 +76,7 @@ sudo dscl . -delete /Users/_juist; sudo dscl . -delete /Groups/_juist
 ## The bundled juist
 
 The bundled juist comes from [0x23me/juist](https://github.com/0x23me/juist), juist plus one
-small commit on the `priel` branch: it leaves a juist subnet out of the tunnel while the Mac
-sits on a network inside that subnet, so at home your LAN stays direct. That is my policy, not a
-safe default: any network numbered inside the subnet gets the same treatment. Everything else
-the app shows, each peer's last handshake and, to the operator, its byte counts, is juist's own.
+small change: juistd's `--leave-out` option, which the list of subnets left out becomes.
+Everything else the app shows, each peer's last handshake and, to the operator, its byte counts,
+is juist's own.
 Building it yourself: [mac/README.md](../mac/README.md).

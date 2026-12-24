@@ -2,7 +2,7 @@
 import PackageDescription
 
 // Priel uses JuistKit; nothing depends on Priel.
-//   JuistKit   juistd's socket, its status, the tunnel's counters, the switch, split DNS
+//   JuistKit   juistd's socket, its status, the tunnel's counters, the switch, split DNS, subnets left out
 //   Priel      the menu bar app
 let package = Package(
     name: "priel",

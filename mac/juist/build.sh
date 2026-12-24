@@ -4,9 +4,14 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 version=$(cat "$here/VERSION")
-src=$(mktemp -d)
-trap 'rm -rf "$src"' EXIT
-git clone --quiet --depth 1 --branch "$version" https://github.com/0x23me/juist.git "$src"
+if [ -n "${JUIST_SRC:-}" ]; then
+	# a local checkout of the fork, for trying a change before it is tagged
+	src=$JUIST_SRC
+else
+	src=$(mktemp -d)
+	trap 'rm -rf "$src"' EXIT
+	git clone --quiet --depth 1 --branch "$version" https://github.com/0x23me/juist.git "$src"
+fi
 rm -rf "$here/build"
 for arch in arm64 amd64; do
 	(cd "$src" && GOOS=darwin GOARCH=$arch CGO_ENABLED=0 go build -trimpath -o "$here/build/$arch/" ./cmd/juist ./cmd/juistd)

@@ -8,24 +8,92 @@
 # runs the daemon as _juist, which owns its home and socket directory, as with juist's own installer.
 #
 # Extra juistd options (say --no-dht --no-stun) go in /etc/priel/juistd.flags, read only when root
-# owns it and no one else can write it.
+# owns it and no one else can write it. The subnets juistd keeps out of the tunnel are the list in
+# /etc/priel/subnets, "always PREFIX" or "inside PREFIX" lines, read the same way, which
+#
+#   juistd-launch leave-out [always|inside PREFIX]...
+#
+# replaces (the app, as root), restarting a running juistd to take it: a HUP to the daemon does.
 here=/Library/PrivilegedHelperTools/me.0x23.priel
 user=_juist
 switch="/Library/Application Support/Priel/on"
 flags=/etc/priel/juistd.flags
+subnets=/etc/priel/subnets
+owner=0
 log=/var/log/juistd.log
 pid=
 nouser=
 tick=0
 
-extra() {
-	[ -f "$flags" ] || return 0
-	if [ "$(/usr/bin/stat -f '%u' "$flags")" = 0 ] && [ $(( 0$(/usr/bin/stat -f '%Lp' "$flags") & 022 )) = 0 ]; then
-		grep -v '^#' "$flags" | tr '\n' ' '
-	else
-		echo "juistd-launch: ignoring $flags: it must be owned by root and writable by root alone" >&2
-	fi
+# Whether a file is root's and only root can write it; says so when not.
+roots() {
+	[ "$(/usr/bin/stat -f '%u' "$1")" = "$owner" ] && [ $(( 0$(/usr/bin/stat -f '%Lp' "$1") & 022 )) = 0 ] && return 0
+	echo "juistd-launch: ignoring $1: it must be owned by root and writable by root alone" >&2
+	return 1
 }
+
+# Whether $1 is a prefix as juistd takes one: IPv4 checked whole, IPv6 near enough, as the app
+# checks both before it gets here. One juistd refuses would keep it from starting.
+prefix() {
+	case "$1" in */*/* | *[!0-9A-Fa-f.:/]*) return 1 ;; ?*/[0-9]*) ;; *) return 1 ;; esac
+	addr=${1%/*} bits=${1#*/}
+	case $bits in *[!0-9]* | 0?*) return 1 ;; esac
+	case $addr in
+	*:*)
+		[ "$bits" -le 128 ] || return 1
+		case $addr in *:::* | *::*::*) return 1 ;; esac
+		;;
+	*)
+		[ "$bits" -le 32 ] || return 1
+		case $addr in *.*.*.*.* | *..* | .* | *.) return 1 ;; *.*.*.*) ;; *) return 1 ;; esac
+		for o in $(echo "$addr" | tr . ' '); do
+			case $o in *[!0-9]* | 0?*) return 1 ;; esac
+			[ "$o" -le 255 ] || return 1
+		done
+		;;
+	esac
+}
+
+# The list as juistd's options.
+leaveout() {
+	[ -f "$subnets" ] && roots "$subnets" || return 0
+	grep -v '^[[:space:]]*#' "$subnets" | while read -r kind pfx _; do
+		[ -n "$kind" ] || continue
+		if ! prefix "$pfx"; then
+			echo "juistd-launch: skipping \"$kind $pfx\" in $subnets" >&2
+			continue
+		fi
+		case $kind in
+		always) printf -- '--leave-out %s ' "$pfx" ;;
+		inside) printf -- '--leave-out inside:%s ' "$pfx" ;;
+		*) echo "juistd-launch: skipping \"$kind $pfx\" in $subnets" >&2 ;;
+		esac
+	done
+}
+
+extra() {
+	[ -f "$flags" ] && roots "$flags" || return 0
+	grep -v '^#' "$flags" | tr '\n' ' '
+}
+
+if [ "${1:-}" = leave-out ]; then
+	shift
+	out=
+	while [ $# -gt 0 ]; do
+		case "${1:-}" in always | inside) ;; *) echo "leave-out takes always or inside, then a prefix, not \"${1:-}\"" >&2; exit 2 ;; esac
+		prefix "${2:-}" || { echo "\"${2:-}\" is not a prefix such as 10.23.0.0/16" >&2; exit 2; }
+		out="$out$1 $2
+"
+		shift 2
+	done
+	mkdir -p "$(dirname "$subnets")"
+	printf '# always|inside PREFIX, one per line: subnets juist keeps out of the tunnel. Written by Priel.\n%s' "$out" > "$subnets.new"
+	chown "$owner" "$subnets.new"
+	chmod 644 "$subnets.new"
+	mv -f "$subnets.new" "$subnets"
+	launchctl kill HUP system/me.0x23.priel.juistd 2>/dev/null || true
+	exit 0
+fi
 
 start() {
 	# Checked again each second, said once.
@@ -43,7 +111,7 @@ start() {
 	# extra is split into words on purpose, and only that: -f keeps a * in it from naming files.
 	set -f
 	# shellcheck disable=SC2046
-	"$here/juistd" --home /var/db/juist --socket /var/run/juist/juistd.sock $(extra) &
+	"$here/juistd" --home /var/db/juist --socket /var/run/juist/juistd.sock $(leaveout) $(extra) &
 	pid=$!
 	set +f
 	started=$(date +%s)
@@ -72,7 +140,9 @@ rotate() {
 	cp "$log" "$log.1" && : > "$log"
 }
 
-trap 'stop; exit 0' TERM INT HUP
+trap 'stop; exit 0' TERM INT
+# The loop starts juistd again, with the list as it is now.
+trap 'stop' HUP
 
 while :; do
 	if [ -n "$pid" ] && ! alive; then

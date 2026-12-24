@@ -52,15 +52,21 @@ enum Helper {
     /// The command that installs or updates the copy and the daemon, to run as root. Nil for an
     /// app not signed by a team, whose tools nothing could check. It leaves the switch alone: the
     /// app flips that itself, in a directory root never writes into.
-    static var install: [String]? {
+    ///
+    /// seed is the list of subnets left out to start with when this replaces a Priel from before
+    /// the list, whose juistd left out each subnet while the Mac was on a network inside it
+    /// (LeaveOut.former); otherwise, and once the list exists, it is not used.
+    static func install(seed: [LeaveOut] = []) -> [String]? {
         guard let team else { return nil }
         return ["/bin/sh", "-c", script, "priel-install", Bundle.main.bundlePath, team, NSUserName()]
+            + seed.flatMap { [$0.kind.rawValue, $0.prefix] }
     }
 
     // The values come in as arguments, not as text in the script.
     private static let script = #"""
         set -eu
         app=$1 team=$2 user=$3
+        shift 3
         case $team in '' | *[!A-Z0-9]*) echo "not a team ID: $team" >&2; exit 1 ;; esac
         id -u "$user" >/dev/null
         h=/Library/PrivilegedHelperTools/me.0x23.priel
@@ -85,6 +91,12 @@ enum Helper {
         done
         # Readable once checked; mktemp made it root's alone.
         chmod 755 "$new"
+        # A copy whose launcher knows no list is a Priel from before it, whose juistd left each subnet
+        # out while the Mac was on a network inside it: the list the app passes keeps that, once.
+        seed=
+        if [ -f "$h/juistd-launch" ] && ! grep -q leave-out "$h/juistd-launch" && [ ! -e /etc/priel/subnets ]; then
+            seed=1
+        fi
         if [ -d "$h" ]; then rm -rf "$h.old"; mv "$h" "$h.old"; fi
         mv "$new" "$h"
         trap - EXIT
@@ -156,6 +168,9 @@ enum Helper {
                 sleep 0.2
                 i=$((i + 1))
             done
+        fi
+        if [ -n "$seed" ] && [ $# -gt 0 ]; then
+            "$h/juistd-launch" leave-out "$@" || echo "the list of subnets left out was not kept" >&2
         fi
         launchctl bootstrap system "$plist"
         # A juist command linked to an earlier Priel's own copy now runs root's.
