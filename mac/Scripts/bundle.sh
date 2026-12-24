@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # The public half of the key that signs updates (README.md, "The update key"). Installed copies
 # take only what the private half signed.
-sparkle_public_key=""
+sparkle_public_key="B7lQG4ldAQuUVph5PckRW1c0SCpLEKjjwv5tvsGdX+c="
 identity="${JUIST_SIGN_IDENTITY:-Developer ID Application}"
 go=juist/build
 if [ ! -x "$go/juistd" ] || [ juist/VERSION -nt "$go/juistd" ]; then
